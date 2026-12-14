@@ -1,0 +1,190 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{newtxtext,newtxmath}
+\usepackage{graphicx,amsmath,booktabs,xcolor,tikz,microtype,multirow}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\graphicspath{{fig/}}
+\urlstyle{same}
+\newcommand{\doi}[1]{doi:~\href{https://doi.org/#1}{\nolinkurl{#1}}}
+\newcommand{\arxiv}[1]{arXiv:~\href{https://arxiv.org/abs/#1}{\nolinkurl{#1}}}
+\newcommand{\figcell}[2]{\begin{minipage}[t]{0.158\textwidth}\centering\includegraphics[width=\linewidth]{#1}\\[-0.5pt]{\scriptsize #2}\end{minipage}}
+
+\begin{document}
+\title{Receiver-Side Frame-Rate Up-Conversion\\with a Risk Gate for Tracked\\Gaussian Splatting Streams}
+\author{\IEEEauthorblockN{Konosuke Yamasaki}\IEEEauthorblockA{School of Game Development and Extended Reality, Asia Pacific University of Technology \& Innovation\\Kuala Lumpur, Malaysia \quad konosukemsaki@gmail.com}}
+\maketitle
+
+\begin{abstract}
+Free-viewpoint video based on dynamic 3D Gaussian splatting is streamed frame by frame, so its bitrate grows with the frame rate. Head-mounted and mobile displays, however, refresh at 90--120\,Hz. We study a receiver that gets key frames of a tracked Gaussian stream at a low rate. The receiver then makes the frames in between. It needs no training and no extra bits for the Gaussians. Each Gaussian follows a Catmull--Rom curve through the decoded keys. From the finite differences of its trajectory, we estimate how far the interpolated Gaussian may be off. We splat this estimate as a per-pixel predicted shift. Where this shift is larger than the blur of a low-resolution full-rate fallback video, we blend the pixel towards the fallback. We test on five Neural 3D Video scenes and one multi-view sequence (ULB ChocoFountainBxl), with keys at 3.75\,fps shown at 30\,fps. On moving pixels, interpolating in 3D beats RIFE on the same received data by 0.37--1.14\,dB in every scene. The gate adds up to 1.80\,dB where motion is large and does not lower the mean PSNR in any scene. Interpolation and gate together add 1.4--2.7\,ms to rendering a frame. Code: \url{https://github.com/InterNettyNet/risk-gated-gs-upconversion}.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Gaussian splatting, free-viewpoint video, frame-rate up-conversion, volumetric video streaming, uncertainty
+\end{IEEEkeywords}
+
+\section{Introduction}
+Dynamic 3D Gaussian splatting (3DGS)~\cite{kerbl2023,luiten2024,wu2024,li2024stg} renders free-viewpoint video in real time. Streaming systems send it frame by frame~\cite{sun2024,wang2024v3,yin2026cags}. The bitrate of such a stream grows with the number of frames sent. Displays, on the other hand, refresh at 90--120\,Hz, and VR needs a new image for every head pose. So it is attractive to send fewer frames and make the rest at the receiver. This works only if the made-up frames are good and the viewer never sees a badly wrong one.
+
+Two kinds of tools exist for this. The first is 2D video frame interpolation, such as RIFE~\cite{huang2022}. It can run on the rendered frames, but it sees only pixels. It must estimate again the motion that the stream already carries in 3D, and it is slow at high resolution. The second is time-continuous 4D representations~\cite{lee2024ex4dgs,wang2026retime,ke2026dlg}, which can be queried between frames. However, they are fitted per scene at the sender, with access to the source video. Also, none of them tells the receiver where its guess may be wrong.
+
+We propose a receiver-side layer that works on any tracked Gaussian stream, \emph{i.e.}\ a stream in which each Gaussian keeps its identity over time. It has three parts (Fig.~\ref{fig:pipe}):
+\begin{itemize}
+\item per-Gaussian cubic (Catmull--Rom) interpolation between decoded key frames, with no training;
+\item a per-Gaussian \emph{risk}: a heuristic estimate of the position error from the finite differences of the trajectory, splatted into a per-pixel predicted shift;
+\item a per-pixel \emph{gate}: where the predicted shift is larger than the fallback's own blur, it blends towards a cheap low-resolution full-rate fallback video.
+\end{itemize}
+On six real multi-view scenes, we compare against RIFE on the same received data, a uniform-blend control and the full-rate stream. We also report timing and bitrate.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, box/.style={draw, rounded corners=2pt, align=center, minimum height=6.5mm, inner sep=2pt, fill=#1}, box/.default=white, ar/.style={-{Latex[length=1.6mm]}, thick}]
+\node[box=gray!12, text width=15mm] (src) {Tracked GS\\stream (sender)};
+\node[box=blue!8, text width=17mm, right=5mm of src, yshift=4.5mm] (key) {Keys every $m$\\frames (GS codec)};
+\node[box=orange!12, text width=17mm, right=5mm of src, yshift=-6.5mm] (fb) {Fallback video,\\$\tfrac14$ res., full rate};
+\node[box=blue!8, text width=17mm, right=5mm of key] (cr) {Catmull--Rom\\per Gaussian};
+\node[box=blue!8, text width=17mm, below=2.5mm of cr] (rk) {Render colour +\\predicted shift $\Delta$};
+\node[box=green!12, text width=17mm, below=2.5mm of rk] (gt) {Per-pixel gate\\$w(\Delta,\alpha)$};
+\draw[ar] (src.east) -- ++(1.5mm,0) |- (key.west);
+\draw[ar] (src.east) -- ++(1.5mm,0) |- (fb.west);
+\draw[ar] (key) -- (cr);
+\draw[ar] (cr) -- (rk);
+\draw[ar] (rk) -- (gt);
+\draw[ar] (fb.east) -- ++(1.5mm,0) |- (gt.west);
+\node[right=4.5mm of gt, align=center] (out) {display\\30--120\,fps};
+\draw[ar] (gt) -- (out);
+\node[draw, dashed, rounded corners=3pt, inner sep=2.2mm, fit=(cr)(rk)(gt), label={[font=\scriptsize]above:receiver}] {};
+\end{tikzpicture}
+\caption{Receiver-side up-conversion. Only key frames of the Gaussian stream are sent. The receiver interpolates each Gaussian and renders a predicted-shift channel with the colour. It then blends risky pixels towards a low-resolution full-rate video.}
+\label{fig:pipe}
+\end{figure}
+
+\section{Related Work}
+\textbf{Streaming dynamic Gaussians.} 3DGStream~\cite{sun2024} trains per-frame transforms on the fly. V$^3$~\cite{wang2024v3} packs 2D dynamic Gaussians into video for mobiles. CAGS~\cite{yin2026cags} corrects the client's colours with a low-resolution image rendered by the server. CAGS is the closest to our fallback. But it uses the image everywhere to fix compression artefacts, not per pixel to cover temporal guesses. SplatStream~\cite{talha2026splatstream} codes dynamic Gaussians in scalable layers, with B-frames for temporal scalability. The base layer alone gives a lower frame rate. SplatStream spends bits on the in-between frames, while we make them without extra bits. Our method can also stand in when its B-frames do not arrive (low bandwidth, lost packets). None of these systems makes up unsent frames. DLGStream~\cite{ke2026dlg} can do so by interpolation, but none of them gives a measure of confidence.
+\textbf{Temporal interpolation of Gaussians.} Ex4DGS~\cite{lee2024ex4dgs} stores key frames inside the representation and joins them with cubic Hermite interpolation. SplineGS~\cite{park2025splinegs} represents each trajectory by a cubic Hermite spline with few control points. RetimeGS~\cite{wang2026retime} fits Catmull--Rom trajectories per Gaussian to render between captured frames. MoDec-GS~\cite{kwak2025modec} adjusts, during training, the time interval that each part of the model covers. DLGStream~\cite{ke2026dlg} uses an interpolation-based deformation field that can also raise the frame rate. GaussianPrediction~\cite{zhao2024gaussianprediction} forecasts the future motion of a deformable Gaussian scene. In concurrent work, TimeResGS~\cite{zheng2026timeres} reconstructs 4D Gaussians from multi-view video that can be resampled at any sub-frame time. All of these are trained per scene at the sender, with the source video. So we do not claim cubic trajectories themselves as new. Our contribution is to run them at the receiver, without training, on an already coded stream, and to gate them.
+\textbf{Uncertainty.} VarSplat~\cite{tran2026varsplat} splats a learned per-Gaussian variance into a per-pixel uncertainty map. We also splat a per-Gaussian scalar of this kind. But ours is a temporal interpolation risk, computed in closed form and used to choose the display output.
+
+\section{Method}
+\textbf{Setting.} The sender holds a tracked stream of $N$ Gaussians with fixed scales and opacities. For each frame $t$, a Gaussian has a mean $\mathbf{p}_i(t)$, a rotation $\mathbf{q}_i(t)$ and a colour $\mathbf{c}_i(t)$. The sender codes only every $m$-th frame (keys $k=0,1,\dots$ at times $km$). For a display time $t=(k+s)m$ with $s\in(0,1)$, the receiver uses keys $k-1,\dots,k+2$, written $\mathbf{p}_0,\dots,\mathbf{p}_3$.
+
+\textbf{Interpolation.} Each mean follows the uniform Catmull--Rom curve
+\begin{multline}
+\mathbf{p}(s)=\tfrac12\big[2\mathbf{p}_1+(\mathbf{p}_2-\mathbf{p}_0)s+(2\mathbf{p}_0-5\mathbf{p}_1+4\mathbf{p}_2-\mathbf{p}_3)s^2\\+(3\mathbf{p}_1-\mathbf{p}_0-3\mathbf{p}_2+\mathbf{p}_3)s^3\big].
+\end{multline}
+Rotations (normalised linear interpolation) and colours (linear) are interpolated between keys $k$ and $k{+}1$. The Gaussians are interpolated before rendering, so the frame is rendered from the viewer's current pose. Unlike in 2D interpolation, viewer motion and scene motion are thus kept apart by construction (not evaluated: our test cameras are static). The price is one more key interval of delay than linear interpolation or RIFE, because key $k{+}2$ must have arrived.
+
+\textbf{Risk.} The Catmull--Rom curve is exact for motion with constant acceleration. Its error grows with the third difference of the trajectory. With $a=\lVert\mathbf{p}_2-2\mathbf{p}_1+\mathbf{p}_0\rVert$ and $j=\lVert\mathbf{p}_3-3\mathbf{p}_2+3\mathbf{p}_1-\mathbf{p}_0\rVert$ we use
+\begin{equation}
+r=\tfrac14\,s(1-s)\,\big(j+a\,[\,j>a\,]\big),
+\end{equation}
+which is zero at the keys and largest half-way. The term $a$ (the second difference at key $k$) is added when the third difference dominates. This is a sign that the motion is not smooth. Eq.~(2) is a heuristic envelope, not an error bound. For exactly cubic motion the error is $\frac{j}{6}s(1-s)(1-2s)$, which is zero half-way. Real trajectories that are not cubic, however, tend to deviate most there. The risk is converted into a screen shift $\delta=r f/z$ (focal length $f$, depth $z$). It is rendered as an extra channel in the same rasterisation pass as the colour. This gives a per-pixel predicted shift $\Delta(\mathbf{x})$ and the coverage $\alpha(\mathbf{x})$. This shift is composited like a colour, so it is already weighted by coverage.
+
+\textbf{Gate.} The fallback is the full-rate stream, rendered by the server at the viewer's pose at $\frac14$ resolution and upsampled bicubically. It is uncoded in Table~\ref{tab:main} and coded in the bitrate test. Server-rendered 2D images of this kind are already used in GS delivery~\cite{yin2026cags}. Its error is blur of about $\tau=2$\,px, while the interpolated frame's error is a displacement of about $\Delta$. Both scale with the local image gradient, so the choice reduces to comparing $\Delta$ with $\tau$:
+\begin{equation}
+w=\frac{\alpha}{1+(\Delta/\tau)^4}+(1-\alpha),\qquad I=w\,I_\text{cub}+(1-w)\,I_\text{fb}.
+\end{equation}
+We first tried a threshold on a calibrated confidence. It hurt when interpolation was already good, but the ratio rule does not.
+
+\section{Experiments}
+\textbf{Data and streams.} We use five Neural 3D Video scenes~\cite{li2022n3dv} (coffee\_martini, cook\_spinach, cut\_roasted\_beef, flame\_steak, sear\_steak; 300 frames, $676\times507$, i.e.\ $\frac14$ resolution; cam00 held out). We also use ULB ChocoFountainBxl~\cite{bonatto2022choco,schenkel2018} (15 cameras, 97 frames, $928\times516$; v11 and v13 held out). The tracked streams follow Dynamic 3D Gaussians~\cite{luiten2024}, re-implemented on gsplat~\cite{ye2024gsplat}. Frame 0 is optimised for 7000 iterations with densification. Every later frame then fits means, rotations and colours for 150 (N3DV) or 300 (Choco) iterations, with local-rigidity losses. This gives 0.27--0.57\,M Gaussians. For N3DV, some Gaussians come closer to a training camera than $0.9\times$ the rig's smallest near bound. We drop them at the sender, without test data, because they would otherwise appear as haze in the held-out view. Held-out cameras are never used for training.
+
+\textbf{Protocol.} Keys are sent every $m\in\{4,8\}$ frames (7.5 or 3.75\,fps) and shown at 30\,fps. We score only in-between frames, at the held-out cameras, against the real images. There are 216 ($m=4$) or 241 ($m=8$) frames per N3DV scene and 63 frames $\times$ 2 cameras for Choco. Because static background dominates whole-frame PSNR, our main metric is PSNR over \emph{moving pixels}. These are pixels whose real colour differs from the camera's temporal median by more than 0.03 (mean absolute difference over RGB). We report paired per-frame differences with 95\% confidence intervals.
+
+\textbf{Baselines.}
+\begin{itemize}
+\item \emph{Hold}: repeat the last key.
+\item \emph{Linear}: interpolate each Gaussian linearly.
+\item \emph{RIFE}: RIFE v4.25~\cite{huang2022} on the two key frames rendered at the held-out view. It uses the same received data, with one key interval less delay than cubic.
+\item \emph{Fallback only}: the low-resolution full-rate video.
+\item \emph{Uniform blend}: a control that mixes cubic and fallback with the gate's mean weight, uniformly over the frame. It tests whether the risk puts the weight in the right place.
+\item \emph{Full-rate stream}: all frames sent. This is an oracle reference that needs $m\times$ the Gaussian data.
+\end{itemize}
+
+\begin{table*}[t]
+\centering
+\caption{PSNR (dB) on moving pixels of in-between frames at held-out cameras. Keys are sent every $m$ frames and shown at 30\,fps. Bold: best method without every Gaussian frame (all but the oracle). Grey: oracle that receives every frame.}
+\label{tab:main}
+\scriptsize\setlength{\tabcolsep}{3.1pt}
+\input{gen/tab_main_en.tex}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\figcell{cook_spinach_m8_gt}{Real image}\hfill
+\figcell{cook_spinach_m8_hold}{Hold 24.43}\hfill
+\figcell{cook_spinach_m8_rife}{RIFE 26.67}\hfill
+\figcell{cook_spinach_m8_cub}{Ours: cubic 27.00}\hfill
+\figcell{cook_spinach_m8_gate}{Ours: + gate \textbf{28.06}}\hfill
+\figcell{cook_spinach_m8_risk}{Predicted shift $\Delta$}\\[2pt]
+\figcell{flame_steak_m8_gt}{Real image}\hfill
+\figcell{flame_steak_m8_hold}{Hold 25.01}\hfill
+\figcell{flame_steak_m8_rife}{RIFE 25.24}\hfill
+\figcell{flame_steak_m8_cub}{Ours: cubic 25.58}\hfill
+\figcell{flame_steak_m8_gate}{Ours: + gate \textbf{27.17}}\hfill
+\figcell{flame_steak_m8_risk}{Predicted shift $\Delta$}
+\caption{Held-out view, half-way between keys sent at 3.75\,fps ($m=8$). Top: cook\_spinach, frame 68. Bottom: flame\_steak, frame 268. Each is the in-between frame with the largest cubic error on moving pixels. The crop is the window with the largest error. Numbers are crop PSNR (dB). Hold leaves the tongs and the flame where they were at the key. RIFE blurs and doubles the tongs. The cubic curve moves them, but smears the fast swing. The gate moves only the pixels with a large predicted shift $\Delta$ (dark: 0, bright: $\geq$4\,px) towards the fallback. The fallback is blurry but in the right place. Images rendered from Neural 3D Video~\cite{li2022n3dv}, CC BY-NC 4.0.}
+\label{fig:qual}
+\end{figure*}
+
+\textbf{Results.} Tables~\ref{tab:main} and~\ref{tab:diff} give the results, and Fig.~\ref{fig:qual} shows examples.
+\begin{itemize}
+\item \emph{3D interpolation beats 2D interpolation.} On moving pixels, the cubic receiver beats RIFE on the same received data in all six scenes. The margin is 0.20--0.40\,dB at $m=4$ and 0.37--1.14\,dB at $m=8$ (Table~\ref{tab:diff}). On whole frames, RIFE is 0.005\,dB ahead on Coffee at $m=4$. Even linear interpolation of the Gaussians is at most 0.07\,dB below RIFE at $m=4$ (and up to 0.35\,dB above it). At $m=8$ it is better than RIFE in every scene. At $m=8$ the cubic curve is 0.52\,dB above linear on average.
+\item \emph{The gate helps where motion is large.} At $m=8$ the gate adds 0.57 (Spinach), 0.42 (Flame) and 1.80\,dB (Choco) on moving pixels. On Choco it also improves the 99th-percentile pixel error (as PSNR) from 12.87 to 14.06\,dB. It beats the uniform blend in five of six scenes, so placement matters, not only amount. On Choco, however, the amount alone gives about half of the gain.
+\item \emph{The gate is safe where it is not needed.} On the slow Sear scene it adds 0.11\,dB. On Coffee the reconstruction itself is the bottleneck (the oracle reaches only 26.6\,dB), and the fallback is weak (19.3\,dB). There the gate stays almost off and changes the result by less than 0.01\,dB. In no scene does it lower the mean. At $m=4$ it matters only on Choco (+0.57\,dB). Elsewhere it adds at most 0.05\,dB, because interpolation over 133\,ms is already accurate.
+\item \emph{Distance to the oracle.} Averaged over the six scenes at $m=8$, the gated receiver reaches 27.27\,dB on moving pixels with one eighth of the Gaussian frames. Sending every frame gives 28.40\,dB. Whole frames are dominated by static background. On them, the means at $m=8$ are 29.25 (RIFE), 29.40 (cubic), 29.58 (gated) and 29.76\,dB (oracle), a gap of 0.18\,dB. The oracle is not a strict upper bound. On Coffee at $m=4$, where the stream itself is weak, cubic is 0.04\,dB above it. This is probably because interpolation smooths per-frame fitting noise.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Paired differences on moving pixels, $m=8$ (dB, mean $\pm$ 95\% CI over in-between frames).}
+\label{tab:diff}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\input{gen/tab_diff_en.tex}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Receiver time per displayed in-between frame, one view, RTX 3060 Ti, gsplat (ms, median of 30). The RIFE time does not include rendering its two input keys.}
+\label{tab:time}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\input{gen/tab_time_en.tex}
+\end{table}
+
+\textbf{Cost.} The receiver evaluates the curve, then renders colour and risk in one pass (Table~\ref{tab:time}). Interpolation adds 0.8--1.5\,ms to rendering a key. The gate adds another 0.6--1.3\,ms, including bicubic upsampling of the fallback. RIFE alone takes 14--18\,ms at these sizes. At display resolution, rasterisation dominates. We also tested a custom rasteriser that fuses the gate into the output stage. With it, one displayed frame of three N3DV streams (0.27--0.41\,M Gaussians) takes 6.4--8.7\,ms on average at 1920$\times$1080 (Choco, 0.57\,M: 10.9\,ms). It takes 12--14\,ms at 3840$\times$2160 and 37--38\,ms at 7680$\times$4320. These times include uploading each key and the per-key setup, which make one frame per key interval slower (90th percentile 12--21\,ms at 1080p). The times do not include decoding the fallback video, which is looked up without filtering in this test. So a 120\,Hz display (8.3\,ms) is reached on average only for the two smaller N3DV streams at 1080p. Steady 120\,Hz would need the per-key work spread over the interval. At 4K and 8K, rendering itself is the bound.
+
+\textbf{Bits.} On Choco ($m=4$) we coded the Gaussian stream with predictive quantisation and a zeroth-order entropy estimate. Frame 0 and the static attributes are equal for all options, so we left them out. We scored frames 4--88, keys included, on whole-frame PSNR. Against sending every frame, the BD-rate is $-49.0\%$ for the cubic receiver and $-52.6\%$ with the gate. The gated result counts the gate's x265 fallback (CRF 24) for one viewer. The PSNR ranges overlap by only about 0.5\,dB. The fallback costs 0.05--0.2\,Mbps per viewer, against 60--390\,Mbps for the Gaussians.
+
+\section{Limitations and Conclusion}
+The fallback must be rendered per viewer by a server, as in CAGS~\cite{yin2026cags}. We rendered it at the current pose and time without network delay. Over a real round trip, it would show an older pose and could misalign under the gate. Cubic interpolation delays the display by one more key interval than linear interpolation or RIFE (133\,ms at $m=4$). This suits broadcasting but not interaction. Our risk ranks errors only moderately on real streams. We ran an earlier single-camera experiment (\texttt{extra/single\_camera} in our code). There, a per-pixel prediction was derived from the risk and weighted by local image contrast. Its rank correlation with the error against the full-rate render was 0.44--0.45 on a real stream, against 0.70 on synthetic motion. Jitter in tracked trajectories makes third differences noisy. That experiment scored the same Choco sequence, including our held-out cameras v11 and v13. It fixed $\tau=2$\,px, the fourth power in Eq.~(3) and the form of Eq.~(2), and we did not tune them here. We evaluated at $\frac14$ resolution, on our own tracked streams and one GPU, and estimated bitrate on one scene. Testing at full resolution, on a standard Gaussian codec, and on the sixth N3DV scene (flame\_salmon\_1) remains to be done.
+
+Still, a receiver can keep the stream's 3D motion and know where its guess is weak. Such a receiver lets a Gaussian stream be sent at 1/4--1/8 of the display rate. In our tests it beat 2D interpolation on moving pixels in every scene. At $m=8$, it lost 0.18\,dB on whole frames compared with sending every frame.
+
+\section*{Declaration of generative AI use}
+I used generative AI tools (Claude (Anthropic)) to support this research. I used them for three tasks: (1) writing and editing parts of the manuscript, (2) writing and checking parts of the code, and (3) translating some parts of the text between Japanese and English. I checked and corrected all AI outputs, including the code and the references. I take full responsibility for the content of this paper.
+
+\section*{Acknowledgment}
+This work was carried out independently by the author and was not funded by the university.
+
+\begin{thebibliography}{99}\footnotesize
+\bibitem{kerbl2023} B.~Kerbl, G.~Kopanas, T.~Leimk\"uhler, and G.~Drettakis, ``3D Gaussian splatting for real-time radiance field rendering,'' \emph{ACM Trans. Graph.}, vol.~42, no.~4, 2023, \doi{10.1145/3592433}.
+\bibitem{luiten2024} J.~Luiten, G.~Kopanas, B.~Leibe, and D.~Ramanan, ``Dynamic 3D Gaussians: Tracking by persistent dynamic view synthesis,'' in \emph{Proc. 3DV}, 2024, \doi{10.1109/3DV62453.2024.00044}.
+\bibitem{wu2024} G.~Wu, T.~Yi, J.~Fang, L.~Xie \emph{et al.}, ``4D Gaussian splatting for real-time dynamic scene rendering,'' in \emph{Proc. CVPR}, 2024, \doi{10.1109/CVPR52733.2024.01920}.
+\bibitem{li2024stg} Z.~Li, Z.~Chen, Z.~Li, and Y.~Xu, ``Spacetime Gaussian feature splatting for real-time dynamic view synthesis,'' in \emph{Proc. CVPR}, 2024, \doi{10.1109/CVPR52733.2024.00813}.
+\bibitem{sun2024} J.~Sun, H.~Jiao, G.~Li, Z.~Zhang \emph{et al.}, ``3DGStream: On-the-fly training of 3D Gaussians for efficient streaming of photo-realistic free-viewpoint videos,'' in \emph{Proc. CVPR}, 2024, \doi{10.1109/CVPR52733.2024.01954}.
+\bibitem{wang2024v3} P.~Wang, Z.~Zhang, L.~Wang, K.~Yao \emph{et al.}, ``V$^3$: Viewing volumetric videos on mobiles via streamable 2D dynamic Gaussians,'' \emph{ACM Trans. Graph.} (SIGGRAPH Asia), 2024, \doi{10.1145/3687935}.
+\bibitem{yin2026cags} D.~Yin, Y.~Jin, J.~Shi, I.~Ding \emph{et al.}, ``CAGS: Color-adaptive volumetric video streaming with dynamic 3D Gaussian splatting,'' in \emph{Proc. SIGGRAPH}, 2026, \doi{10.1145/3799902.3811058}.
+\bibitem{huang2022} Z.~Huang, T.~Zhang, W.~Heng, B.~Shi, and S.~Zhou, ``Real-time intermediate flow estimation for video frame interpolation,'' in \emph{Proc. ECCV}, 2022, \doi{10.1007/978-3-031-19781-9_36}.
+\bibitem{lee2024ex4dgs} J.~Lee, C.-Y.~Won, H.~Jung, I.~Bae \emph{et al.}, ``Fully explicit dynamic Gaussian splatting,'' in \emph{Proc. NeurIPS}, 2024, \doi{10.52202/079017-0174}.
+\bibitem{wang2026retime} X.~Wang, L.~Ma, Y.~Shen, Z.~Wang \emph{et al.}, ``RetimeGS: Continuous-time reconstruction of 4D Gaussian splatting,'' in \emph{Proc. CVPR}, 2026, \arxiv{2603.13783}.
+\bibitem{ke2026dlg} Z.~Ke, Y.~Liu, X.~Zhou, and T.~Qiu, ``DLGStream: Dynamic language-embedded Gaussian splatting for open-vocabulary enabled free-viewpoint video streaming,'' in \emph{Proc. ECCV}, 2026, \doi{10.1007/978-3-032-37016-7_12}.
+\bibitem{talha2026splatstream} M.~Talha, W.~Gordon, S.~Umair, Z.~Li \emph{et al.}, ``SplatStream: Fine granular scalable Gaussian splatting for adaptive 3D scene streaming,'' accepted to \emph{Asilomar Conf. Signals, Systems, and Computers}, 2026, \arxiv{2607.25971}.
+\bibitem{park2025splinegs} J.~Park, M.-Q.~V.~Bui, J.~L.~G.~Bello, J.~Moon \emph{et al.}, ``SplineGS: Robust motion-adaptive spline for real-time dynamic 3D Gaussians from monocular video,'' in \emph{Proc. CVPR}, 2025, \doi{10.1109/CVPR52734.2025.02502}.
+\bibitem{kwak2025modec} S.~Kwak, J.~Kim, J.~Y.~Jeong, W.-S.~Cheong \emph{et al.}, ``MoDec-GS: Global-to-local motion decomposition and temporal interval adjustment for compact dynamic 3D Gaussian splatting,'' in \emph{Proc. CVPR}, 2025, \doi{10.1109/CVPR52734.2025.01059}.
+\bibitem{zhao2024gaussianprediction} B.~Zhao, Y.~Li, Z.~Sun, L.~Zeng \emph{et al.}, ``GaussianPrediction: Dynamic 3D Gaussian prediction for motion extrapolation and free view synthesis,'' in \emph{Proc. SIGGRAPH}, 2024, \doi{10.1145/3641519.3657417}.
+\bibitem{zheng2026timeres} G.~Zheng, Z.~Liao, J.~Zhang, Y.~Gao \emph{et al.}, ``TimeResGS: Temporally resamplable 4D Gaussian splatting for volumetric video,'' 2026, \arxiv{2612.16838}.
+\bibitem{tran2026varsplat} A.~T.~Tran and J.~Ko\v{s}eck\'a, ``VarSplat: Uncertainty-aware 3D Gaussian splatting for robust RGB-D SLAM,'' in \emph{Proc. CVPR}, 2026, \arxiv{2603.09673}.
+\bibitem{li2022n3dv} T.~Li, M.~Slavcheva, M.~Zollhoefer, S.~Green \emph{et al.}, ``Neural 3D video synthesis from multi-view video,'' in \emph{Proc. CVPR}, 2022, \doi{10.1109/CVPR52688.2022.00544}.
+\bibitem{bonatto2022choco} D.~Bonatto, S.~Fachada, M.~Teratani, and G.~Lafruit, ``ULB ChocoFountainBxl,'' Zenodo, 2022, \doi{10.5281/zenodo.5960227}.
+\bibitem{schenkel2018} A.~Schenkel, D.~Bonatto, S.~Fachada, H.-L.~Guillaume, and G.~Lafruit, ``Natural scenes datasets for exploration in 6DOF navigation,'' in \emph{Proc. IC3D}, 2018, pp.~1--8, \doi{10.1109/IC3D.2018.8657865}.
+\bibitem{ye2024gsplat} V.~Ye, R.~Li, J.~Kerr, M.~Turkulainen \emph{et al.}, ``gsplat: An open-source library for Gaussian splatting,'' \emph{J. Mach. Learn. Res.}, vol.~26, no.~34, pp.~1--17, 2025, \arxiv{2409.06765}.
+\end{thebibliography}
+\end{document}

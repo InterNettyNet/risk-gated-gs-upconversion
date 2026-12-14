@@ -1,0 +1,16 @@
+\begin{tabular}{lcccccccccccccc}
+\toprule
+ & \multicolumn{2}{c}{Coffee} & \multicolumn{2}{c}{Spinach} & \multicolumn{2}{c}{Beef} & \multicolumn{2}{c}{Flame} & \multicolumn{2}{c}{Sear} & \multicolumn{2}{c}{Choco} & \multicolumn{2}{c}{Mean} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}\cmidrule(lr){12-13}\cmidrule(lr){14-15}
+Method & $m{=}4$ & $m{=}8$ & $m{=}4$ & $m{=}8$ & $m{=}4$ & $m{=}8$ & $m{=}4$ & $m{=}8$ & $m{=}4$ & $m{=}8$ & $m{=}4$ & $m{=}8$ & $m{=}4$ & $m{=}8$ \\
+\midrule
+Hold last key & 24.74 & 22.64 & 25.19 & 23.33 & 26.63 & 24.50 & 25.02 & 22.53 & 27.84 & 25.98 & 19.65 & 17.95 & 24.84 & 22.82 \\
+Linear (per Gaussian) & 26.65 & 26.09 & 26.96 & 25.56 & 30.07 & 28.36 & 27.98 & 26.13 & 30.10 & 28.76 & 24.59 & 22.47 & 27.73 & 26.23 \\
+RIFE on rendered keys & 26.30 & 25.59 & 27.01 & 25.51 & 29.98 & 28.11 & 27.83 & 26.04 & 30.02 & 28.62 & 24.66 & 22.10 & 27.63 & 26.00 \\
+Fallback video only & 19.33 & 19.28 & 23.42 & 23.39 & 23.90 & 23.88 & 23.34 & 23.37 & 23.80 & 23.74 & 23.84 & 23.83 & 22.94 & 22.92 \\
+Uniform blend (control) & \textbf{26.67} & \textbf{26.46} & 27.30 & 26.00 & 30.32 & 28.96 & 28.23 & 26.99 & 30.31 & 29.01 & 25.07 & 24.18 & 27.98 & 26.93 \\
+\midrule Ours: cubic & \textbf{26.67} & 26.45 & 27.29 & 25.95 & 30.32 & 28.92 & 28.23 & 26.96 & 30.31 & 28.99 & 24.86 & 23.24 & 27.95 & 26.75 \\
+Ours: cubic + gate & \textbf{26.67} & 26.45 & \textbf{27.34} & \textbf{26.52} & \textbf{30.34} & \textbf{29.10} & \textbf{28.28} & \textbf{27.39} & \textbf{30.32} & \textbf{29.10} & \textbf{25.43} & \textbf{25.04} & \textbf{28.06} & \textbf{27.27} \\
+\midrule \textcolor{black!60}{Full-rate stream (oracle)} & \textcolor{black!60}{26.63} & \textcolor{black!60}{26.64} & \textcolor{black!60}{27.82} & \textcolor{black!60}{27.83} & \textcolor{black!60}{30.69} & \textcolor{black!60}{30.63} & \textcolor{black!60}{28.95} & \textcolor{black!60}{29.00} & \textcolor{black!60}{30.72} & \textcolor{black!60}{30.68} & \textcolor{black!60}{25.64} & \textcolor{black!60}{25.63} & \textcolor{black!60}{28.41} & \textcolor{black!60}{28.40} \\
+\bottomrule
+\end{tabular}

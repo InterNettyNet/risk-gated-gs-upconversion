@@ -1,0 +1,25 @@
+n3dv/flame_steak@4 stream_n3dv_flame_steak_s4_dens: 273243 of 277899 Gaussians kept
+m=4 (7.5 fps keys -> 30 fps), 216 in-between frames x 1 held-out cameras (n3dv/flame_steak@4); moving pixels 3.0% (last frame)
+  method     PSNR vs real (all / moving)   PSNR vs full-rate stream
+  hold        31.39 /  25.02                38.42
+  lin         32.13 /  27.98                45.99
+  cub         32.16 /  28.23                46.78
+  gate        32.17 /  28.28                46.94
+  blend       32.16 /  28.23                46.78
+  fallback    26.67 /  23.34                27.60
+  rife        32.12 /  27.83                45.02
+  full        32.24 /  28.95                    -
+  rife_cam    39.66 /  29.12                    -
+  99th percentile of per-pixel squared error (as PSNR): cub 23.51, gate 23.51, blend 23.51, fallback 14.87 ; gate weight on Gaussians, last frame 1.00
+  cub - rife (all): +0.043 dB, 95% CI +-0.013, 66% of frames better
+  cub - rife (moving): +0.398 dB, 95% CI +-0.087, 76% of frames better
+  cub - lin (all): +0.030 dB, 95% CI +-0.009, 62% of frames better
+  cub - lin (moving): +0.252 dB, 95% CI +-0.073, 69% of frames better
+  cub - hold (all): +0.778 dB, 95% CI +-0.106, 95% of frames better
+  cub - hold (moving): +3.213 dB, 95% CI +-0.328, 94% of frames better
+  gate - cub (all): +0.010 dB, 95% CI +-0.003, 84% of frames better
+  gate - cub (moving): +0.044 dB, 95% CI +-0.012, 82% of frames better
+  gate - blend (all): +0.009 dB, 95% CI +-0.003, 79% of frames better
+  gate - blend (moving): +0.043 dB, 95% CI +-0.012, 82% of frames better
+  gate - fallback (all): +5.503 dB, 95% CI +-0.044, 100% of frames better
+  gate - fallback (moving): +4.934 dB, 95% CI +-0.204, 100% of frames better

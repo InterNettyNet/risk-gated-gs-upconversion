@@ -1,0 +1,30 @@
+stream_mv_dens: 565029 Gaussians; per-frame motion median 0.30 mm, 99th pct 25.3 mm; scale median 2.01 mm
+  full    step x0.5  GS    393199 kbps  fallback      0 kbps/viewer  PSNR  26.24 / moving  25.63
+  cub     step x0.5  GS    148852 kbps  fallback      0 kbps/viewer  PSNR  26.01 / moving  25.05
+  gate24  step x0.5  GS    148852 kbps  fallback    199 kbps/viewer  PSNR  26.10 / moving  25.27
+  gate30  step x0.5  GS    148852 kbps  fallback     93 kbps/viewer  PSNR  26.01 / moving  25.05
+  gate36  step x0.5  GS    148852 kbps  fallback     45 kbps/viewer  PSNR  25.82 / moving  24.67
+  full    step x1    GS    283958 kbps  fallback      0 kbps/viewer  PSNR  26.18 / moving  25.58
+  cub     step x1    GS    114859 kbps  fallback      0 kbps/viewer  PSNR  25.95 / moving  25.02
+  gate24  step x1    GS    114859 kbps  fallback    199 kbps/viewer  PSNR  26.05 / moving  25.23
+  gate30  step x1    GS    114859 kbps  fallback     93 kbps/viewer  PSNR  25.96 / moving  25.01
+  gate36  step x1    GS    114859 kbps  fallback     45 kbps/viewer  PSNR  25.77 / moving  24.63
+  full    step x2    GS    194787 kbps  fallback      0 kbps/viewer  PSNR  26.02 / moving  25.41
+  cub     step x2    GS     85031 kbps  fallback      0 kbps/viewer  PSNR  25.81 / moving  24.91
+  gate24  step x2    GS     85031 kbps  fallback    199 kbps/viewer  PSNR  25.92 / moving  25.13
+  gate30  step x2    GS     85031 kbps  fallback     93 kbps/viewer  PSNR  25.82 / moving  24.91
+  gate36  step x2    GS     85031 kbps  fallback     45 kbps/viewer  PSNR  25.64 / moving  24.53
+  full    step x4    GS    126360 kbps  fallback      0 kbps/viewer  PSNR  25.56 / moving  24.90
+  cub     step x4    GS     59987 kbps  fallback      0 kbps/viewer  PSNR  25.43 / moving  24.54
+  gate24  step x4    GS     59987 kbps  fallback    199 kbps/viewer  PSNR  25.56 / moving  24.80
+  gate30  step x4    GS     59987 kbps  fallback     93 kbps/viewer  PSNR  25.47 / moving  24.58
+  gate36  step x4    GS     59987 kbps  fallback     45 kbps/viewer  PSNR  25.29 / moving  24.21
+  BD-rate cub     vs full (whole frame): -49.0%  (PSNR overlap 25.56-26.01 dB)
+  BD-rate gate24  vs full (whole frame): -52.6%  (PSNR overlap 25.56-26.10 dB)
+  BD-rate gate30  vs full (whole frame): -49.7%  (PSNR overlap 25.56-26.01 dB)
+  BD-rate gate36  vs full (whole frame): -43.9%  (PSNR overlap 25.56-25.82 dB)
+  BD-rate cub     vs full (moving pixels): -49.3%  (PSNR overlap 24.90-25.05 dB)
+  BD-rate gate24  vs full (moving pixels): -58.3%  (PSNR overlap 24.90-25.27 dB)
+  BD-rate gate30  vs full (moving pixels): -48.6%  (PSNR overlap 24.90-25.05 dB)
+  BD-rate gate36  vs full (moving pixels): n/a (PSNR ranges do not overlap)
+fallback alone (decoded, upsampled), PSNR all: {24: 22.6, 30: 22.01, 36: 20.93}

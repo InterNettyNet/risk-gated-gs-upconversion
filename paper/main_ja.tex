@@ -1,0 +1,202 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{newtxmath}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\usepackage{xeCJK}
+\setCJKmainfont{Yu Mincho}[BoldFont={Yu Gothic Bold}]
+\setCJKsansfont{Yu Gothic}
+\xeCJKsetup{CJKspace=false}
+\usepackage{graphicx,amsmath,booktabs,xcolor,tikz,microtype,multirow}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\graphicspath{{fig/}}
+\urlstyle{same}
+\newcommand{\doi}[1]{doi:~\href{https://doi.org/#1}{\nolinkurl{#1}}}
+\newcommand{\arxiv}[1]{arXiv:~\href{https://arxiv.org/abs/#1}{\nolinkurl{#1}}}
+\renewcommand{\figurename}{図}
+\renewcommand{\tablename}{表}
+\renewcommand{\abstractname}{概要}
+\renewcommand{\refname}{参考文献}
+\renewcommand{\IEEEkeywordsname}{キーワード}
+\linespread{1.08}
+\newcommand{\figcell}[2]{\begin{minipage}[t]{0.158\textwidth}\centering\includegraphics[width=\linewidth]{#1}\\[-0.5pt]{\scriptsize #2}\end{minipage}}
+
+\begin{document}
+\title{追跡つきガウシアン・スプラッティング配信の\\受信側フレームレート向上と\\危険度による切り替え}
+\author{\IEEEauthorblockN{山崎幸之助}\IEEEauthorblockA{School of Game Development and Extended Reality, Asia Pacific University of Technology \& Innovation\\Kuala Lumpur, Malaysia \quad konosukemsaki@gmail.com}}
+\maketitle
+
+\begin{abstract}
+動的な 3D ガウシアン・スプラッティング(3DGS)による自由視点映像は 1 フレームずつ配信されるため、ビットレートはフレームレートに比例して増加する。一方、ヘッドマウントディスプレイやスマートフォンの表示は 90--120\,Hz で更新される。本研究では、追跡つきガウシアンのストリームからキーフレームのみを低いレートで受信し、その間のフレームを受信側で生成する方法を検討する。本手法は学習を必要とせず、ガウシアンのための追加のビットも送らない。各ガウシアンは、復号したキーを通る Catmull--Rom 曲線に沿って移動させる。軌跡の差分から補間位置の誤差の大きさを推定し、画素ごとの予測ずれとして描画する。予測ずれが、低解像度で全フレームを持つ代替映像のぼけより大きい画素では、出力を代替映像の側に寄せる。Neural 3D Video の 5 シーンと多視点映像 1 本(ULB ChocoFountainBxl)を用い、3.75\,fps のキーを 30\,fps で表示して評価した。その結果、3 次元での補間は、同じ受信データに RIFE を適用する方法を、動く画素において全シーンで 0.37--1.14\,dB 上回った。切り替えは動きの大きいシーンで最大 1.80\,dB の改善をもたらし、どのシーンでも平均の PSNR を低下させなかった。補間と切り替えによる追加の処理時間は、1 フレームの描画に対して 1.4--2.7\,ms である。コード:\url{https://github.com/InterNettyNet/risk-gated-gs-upconversion}
+\end{abstract}
+
+\begin{IEEEkeywords}
+ガウシアン・スプラッティング、自由視点映像、フレームレート変換、ボリュメトリック映像の配信、不確かさ
+\end{IEEEkeywords}
+
+\section{はじめに}
+動的な 3DGS~\cite{kerbl2023,luiten2024,wu2024,li2024stg} は自由視点映像を実時間で描画でき、フレームごとに送信する配信方式も提案されている~\cite{sun2024,wang2024v3,yin2026cags}。このようなストリームのビットレートは、送信するフレーム数に比例して増加する。一方で表示装置は 90--120\,Hz で更新され、VR では頭部の姿勢ごとに新しい画像が必要となる。そこで、送信するフレームを減らし、残りを受信側で生成する方法が考えられる。ただしそのためには、生成したフレームの画質が十分に高く、大きく誤ったフレームを視聴者に提示しないことが条件となる。
+
+この目的に利用できる手法は 2 種類ある。1 つは RIFE~\cite{huang2022} のような 2D のフレーム補間であり、描画した画像に適用できる。しかし画素のみを入力とするため、ストリームが 3 次元で既に保持している動きを推定し直す必要があり、高解像度では処理が遅い。もう 1 つは時間方向に連続な 4D 表現~\cite{lee2024ex4dgs,wang2026retime,ke2026dlg}であり、フレーム間の任意の時刻を参照できる。しかしこれらは送信側で元の映像を用いてシーンごとに学習するものであり、推定が誤りうる箇所を受信側に伝えない。
+
+本研究では、追跡つき(各ガウシアンが時間を通じて同一の番号を保つ)のストリームであれば適用できる、受信側の処理層を提案する。本手法は次の 3 つの要素からなる(図~\ref{fig:pipe})。
+\begin{itemize}
+\item 復号したキーフレームの間を、ガウシアンごとに 3 次(Catmull--Rom)補間する。学習は行わない。
+\item ガウシアンごとに\emph{危険度}を求める。これは軌跡の差分から経験的に推定した位置誤差の目安であり、画素ごとの予測ずれとして描画する。
+\item 画素ごとに\emph{切り替え}を行う。予測ずれが代替映像自身のぼけを超える画素ほど、低解像度で全フレームを持つ低コストの代替映像の側に出力を寄せる。
+\end{itemize}
+実写の多視点映像 6 シーンにおいて、同じ受信データに RIFE を適用する方法、一様に混合する対照、全フレームを送信する場合と比較する。あわせて処理時間とビットレートも示す。
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, box/.style={draw, rounded corners=2pt, align=center, minimum height=6.5mm, inner sep=2pt, fill=#1}, box/.default=white, ar/.style={-{Latex[length=1.6mm]}, thick}]
+\node[box=gray!12, text width=16mm] (src) {追跡つき GS\\(送信側)};
+\node[box=blue!8, text width=19mm, right=5mm of src, yshift=4.5mm] (key) {キー\\$m$ 枚ごと};
+\node[box=orange!12, text width=19mm, right=5mm of src, yshift=-6.5mm] (fb) {代替映像\\$\tfrac14$ 解像度};
+\node[box=blue!8, text width=19mm, right=5mm of key] (cr) {Catmull--Rom\\各ガウシアン};
+\node[box=blue!8, text width=19mm, below=2.5mm of cr] (rk) {色と予測ずれ\\$\Delta$ を描く};
+\node[box=green!12, text width=19mm, below=2.5mm of rk] (gt) {画素ごとの切替\\$w(\Delta,\alpha)$};
+\draw[ar] (src.east) -- ++(1.5mm,0) |- (key.west);
+\draw[ar] (src.east) -- ++(1.5mm,0) |- (fb.west);
+\draw[ar] (key) -- (cr);
+\draw[ar] (cr) -- (rk);
+\draw[ar] (rk) -- (gt);
+\draw[ar] (fb.east) -- ++(1.5mm,0) |- (gt.west);
+\node[right=4.5mm of gt, align=center] (out) {表示\\30--120\,fps};
+\draw[ar] (gt) -- (out);
+\node[draw, dashed, rounded corners=3pt, inner sep=2.2mm, fit=(cr)(rk)(gt), label={[font=\scriptsize]above:受信側}] {};
+\end{tikzpicture}
+\caption{受信側でのフレームレート向上の構成。ガウシアンのストリームはキーフレームのみを送信する。受信側は各ガウシアンを補間し、色とともに予測ずれのチャンネルを描画する。そのうえで、誤差の大きい画素のみを、低解像度で全フレームを持つ映像に置き換える。}
+\label{fig:pipe}
+\end{figure}
+
+\section{関連研究}
+\textbf{動的ガウシアンの配信。} 3DGStream~\cite{sun2024} はフレームごとの変換を逐次的に学習する。V$^3$~\cite{wang2024v3} は 2D の動的ガウシアンを動画形式に格納し、スマートフォンに配信する。CAGS~\cite{yin2026cags} は、サーバーが描画した低解像度の画像を用いて受信側の色を補正する。CAGS は本研究の代替映像に最も近いが、その画像は圧縮による劣化を補正するために画面全体で用いられており、時間方向の推定を画素ごとに補うものではない。SplatStream~\cite{talha2026splatstream} は動的ガウシアンを階層的に符号化し、時間方向のスケーラビリティに B フレームを用いる。基本層のみを受信した場合、フレームレートは低下する。SplatStream が中間フレームのためにビットを送るのに対し、本研究は追加のビットを送らずに受信側で中間フレームを生成する。両者は相補的な関係にあり、帯域の不足やパケットの損失で B フレームが届かない場合には、本手法がその代わりを務めることができる。これらの方式は、送信されなかったフレームを生成しない。DLGStream~\cite{ke2026dlg} は補間によりそれが可能であるが、確信度を伴う方式は存在しない。
+\textbf{ガウシアンの時間方向の補間。} Ex4DGS~\cite{lee2024ex4dgs} は表現の内部にキーフレームを保持し、3 次エルミート補間で接続する。SplineGS~\cite{park2025splinegs} は各軌跡を、少数の制御点からなる 3 次エルミートスプラインで表現する。RetimeGS~\cite{wang2026retime} は撮影フレームの間を描画するため、ガウシアンごとに Catmull--Rom の軌跡を当てはめる。MoDec-GS~\cite{kwak2025modec} は、モデルの各部分が担当する時間区間を学習中に調整する。DLGStream~\cite{ke2026dlg} は補間に基づく変形場を用いており、フレームレートを上げることもできる。GaussianPrediction~\cite{zhao2024gaussianprediction} は、変形するガウシアンで表されたシーンの将来の動きを予測する。同時期の研究である TimeResGS~\cite{zheng2026timeres} は、任意の中間時刻で再サンプリングできる 4D ガウシアンを多視点映像から再構成する。いずれの手法も、送信側で元の映像を用いてシーンごとに学習する。したがって本研究は、3 次の軌跡そのものを新規性として主張しない。本研究の貢献は、これを学習なしで、符号化済みのストリームに対して受信側で実行することと、切り替えを加えることにある。
+\textbf{不確かさ。} VarSplat~\cite{tran2026varsplat} は、学習したガウシアンごとの分散を画素ごとの不確かさとして描画する。本研究も同様にガウシアンごとの量を描画するが、それは閉じた式で求める時間方向の補間の危険度であり、表示する出力の選択に用いる。
+
+\section{手法}
+\textbf{設定。} 送信側は追跡つきのストリームを保持する。$N$ 個のガウシアンは大きさと不透明度が固定であり、フレーム $t$ ごとに平均 $\mathbf{p}_i(t)$、回転 $\mathbf{q}_i(t)$、色 $\mathbf{c}_i(t)$ を持つ。送信側は $m$ フレームごと(キー $k=0,1,\dots$、時刻 $km$)のみを符号化する。表示時刻 $t=(k+s)m$($0<s<1$)において、受信側はキー $k-1,\dots,k+2$ を用いる。これらを $\mathbf{p}_0,\dots,\mathbf{p}_3$ と表記する。
+
+\textbf{補間。} 各平均は一様な Catmull--Rom 曲線に沿って移動する。
+\begin{multline}
+\mathbf{p}(s)=\tfrac12\big[2\mathbf{p}_1+(\mathbf{p}_2-\mathbf{p}_0)s+(2\mathbf{p}_0-5\mathbf{p}_1+4\mathbf{p}_2-\mathbf{p}_3)s^2\\+(3\mathbf{p}_1-\mathbf{p}_0-3\mathbf{p}_2+\mathbf{p}_3)s^3\big].
+\end{multline}
+回転はキー $k$ と $k{+}1$ の間で線形補間したのち正規化し、色は線形に補間する。補間はガウシアンごとに行い、その後に視聴者の現在の姿勢から描画する。そのため 2D の補間とは異なり、視点の動きとシーンの動きは構成上混ざらない(評価用カメラは静止しているため、この点は評価していない)。その代償として、線形補間や RIFE と比べて遅延がキー 1 区間分増加する(キー $k{+}2$ の到着が必要となる)。
+
+\textbf{危険度。} Catmull--Rom 曲線は加速度が一定の動きに対しては厳密であり、誤差は軌跡の 3 階差分とともに増大する。$a=\lVert\mathbf{p}_2-2\mathbf{p}_1+\mathbf{p}_0\rVert$、$j=\lVert\mathbf{p}_3-3\mathbf{p}_2+3\mathbf{p}_1-\mathbf{p}_0\rVert$ として、次式を用いる。
+\begin{equation}
+r=\tfrac14\,s(1-s)\,\big(j+a\,[\,j>a\,]\big).
+\end{equation}
+この量はキーの時刻で 0 となり、区間の中央で最大となる。3 階差分が 2 階差分より大きい場合は、動きが滑らかでない兆候とみなして $a$(キー $k$ における 2 階差分)を加える。式 (2) は経験的な目安であり、誤差の上界ではない。動きが厳密に 3 次式であれば誤差は $\frac{j}{6}s(1-s)(1-2s)$ となり、区間の中央では 0 となる。一方、3 次式でない実際の軌跡は、中央で最も大きく外れる傾向がある。危険度は画面上のずれ $\delta=r f/z$(焦点距離 $f$、奥行き $z$)に変換し、色と同一のラスタライズにおいて追加のチャンネルとして描画する。これにより、画素ごとの予測ずれ $\Delta(\mathbf{x})$ と被覆率 $\alpha(\mathbf{x})$ が得られる。$\Delta$ は色と同様に合成されるため、被覆率で重み付けされた値となる。
+
+\textbf{切り替え。} 代替映像は、全フレームのストリームをサーバーが視聴者の姿勢から $\frac14$ の解像度で描画し、bicubic 補間で拡大したものである(表~\ref{tab:main} では符号化なし、ビットレートの評価では符号化あり)。サーバーが描画したこの種の 2D 画像は、GS の配信において既に用いられている~\cite{yin2026cags}。代替映像の誤差は約 $\tau=2$\,px のぼけであり、補間したフレームの誤差は約 $\Delta$ の位置ずれである。いずれも画像の局所的な勾配に比例するため、選択は $\Delta$ と $\tau$ の比較に帰着する。
+\begin{equation}
+w=\frac{\alpha}{1+(\Delta/\tau)^4}+(1-\alpha),\qquad I=w\,I_\text{cub}+(1-w)\,I_\text{fb}.
+\end{equation}
+当初試みた、較正した確信度にしきい値を設ける方式では、補間が既に良好な場合に画質が低下した。この比に基づく規則では、そのような低下は生じない。
+
+\section{実験}
+\textbf{データとストリーム。} Neural 3D Video~\cite{li2022n3dv} の 5 シーン(coffee\_martini、cook\_spinach、cut\_roasted\_beef、flame\_steak、sear\_steak。300 フレーム、$\frac14$ 解像度の $676\times507$、cam00 を評価用に除外)と、ULB ChocoFountainBxl~\cite{bonatto2022choco,schenkel2018}(15 台、97 フレーム、$928\times516$、v11 と v13 を除外)を用いる。追跡つきのストリームは、Dynamic 3D Gaussians~\cite{luiten2024} を gsplat~\cite{ye2024gsplat} 上で再実装して作成した。フレーム 0 ではガウシアンの増減を伴う最適化を 7000 回行い、以降のフレームでは平均・回転・色を、局所的な剛体性の損失のもとで 150 回(N3DV)または 300 回(Choco)最適化する。ガウシアンの数は 0.27--0.57\,M 個となる。N3DV では、カメラ群の手前側の境界(near bound)の最小値の 0.9 倍よりもいずれかの学習カメラに近づくガウシアンを、送信側で除去する。これは評価データを用いない規則であり、除去しない場合は評価視点に霧状の像として現れる。評価用のカメラは学習には一切用いない。
+
+\textbf{評価方法。} キーは $m\in\{4,8\}$ フレームごと(7.5 または 3.75\,fps)に送信し、30\,fps で表示する。評価は中間フレームのみを対象とし、評価用カメラの位置で実画像と比較する。フレーム数は N3DV の 1 シーンあたり 216($m=4$)または 241($m=8$)、Choco は 63 フレーム $\times$ 2 台である。画面全体の PSNR は静止した背景の影響が大きいため、主な指標は\emph{動く画素}における PSNR とする。動く画素とは、実画像の色がそのカメラの時間方向の中央値と 0.03 より大きく異なる(RGB の絶対差の平均)画素である。差はフレームごとの対応のある差として、95\% 信頼区間とともに示す。
+
+\textbf{比較対象。}
+\begin{itemize}
+\item \emph{保持}:直前のキーを表示し続ける。
+\item \emph{線形}:各ガウシアンを線形に補間する。
+\item \emph{RIFE}:評価視点で描画した 2 枚のキーに RIFE v4.25~\cite{huang2022} を適用する。受信データは提案手法と同じであり、遅延は 3 次補間よりキー 1 区間分少ない。
+\item \emph{代替映像のみ}:低解像度で全フレームを持つ映像。
+\item \emph{一様な混合}:対照として、切り替えの重みの平均値で 3 次補間と代替映像を画面全体に一様に混合する。危険度が重みを適切な位置に配分しているかを確認するためのものである。
+\item \emph{全フレームのストリーム}:すべてのフレームを送信する参照(オラクル)であり、ガウシアンのデータが $m$ 倍必要となる。
+\end{itemize}
+
+\begin{table*}[t]
+\centering
+\caption{評価用カメラにおける中間フレームの、動く画素での PSNR(dB)。キーを $m$ フレームごとに送信し、30\,fps で表示する。太字は全フレームのガウシアンを受信しない方法(参照以外)の中で最良のもの。灰色は全フレームを受信する参照。}
+\label{tab:main}
+\scriptsize\setlength{\tabcolsep}{2.6pt}
+\input{gen/tab_main_ja.tex}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\figcell{cook_spinach_m8_gt}{実画像}\hfill
+\figcell{cook_spinach_m8_hold}{保持 24.43}\hfill
+\figcell{cook_spinach_m8_rife}{RIFE 26.67}\hfill
+\figcell{cook_spinach_m8_cub}{提案:3 次 27.00}\hfill
+\figcell{cook_spinach_m8_gate}{提案:+切替 \textbf{28.06}}\hfill
+\figcell{cook_spinach_m8_risk}{予測ずれ $\Delta$}\\[2pt]
+\figcell{flame_steak_m8_gt}{実画像}\hfill
+\figcell{flame_steak_m8_hold}{保持 25.01}\hfill
+\figcell{flame_steak_m8_rife}{RIFE 25.24}\hfill
+\figcell{flame_steak_m8_cub}{提案:3 次 25.58}\hfill
+\figcell{flame_steak_m8_gate}{提案:+切替 \textbf{27.17}}\hfill
+\figcell{flame_steak_m8_risk}{予測ずれ $\Delta$}
+\caption{評価用カメラの視点における、3.75\,fps($m=8$)で送信したキーの中間時刻の画像。上段は cook\_spinach のフレーム 68、下段は flame\_steak のフレーム 268 である。いずれも、3 次補間の動く画素での誤差が最大となる中間フレームであり、切り出し範囲は誤差が最大となる領域である。数値は切り出し範囲の PSNR(dB)を示す。保持ではトングと炎がキーの位置に残る。RIFE ではトングがぼけて二重に見える。3 次補間はそれらを移動させるが、速い振りの部分はにじむ。切り替えは、予測ずれ $\Delta$(暗い部分は 0、明るい部分は 4\,px 以上)が大きい画素のみを、ぼけてはいるが正しい位置にある代替映像に置き換える。画像は Neural 3D Video~\cite{li2022n3dv}(CC BY-NC 4.0)から描画した。}
+\label{fig:qual}
+\end{figure*}
+
+\textbf{結果。} 結果を表~\ref{tab:main} と表~\ref{tab:diff} に、例を図~\ref{fig:qual} に示す。
+\begin{itemize}
+\item \emph{3 次元での補間は 2D の補間を上回る。} 動く画素において、3 次補間の受信側は、同じ受信データに RIFE を適用する方法を 6 シーンすべてで上回った。その差は $m=4$ で 0.20--0.40\,dB、$m=8$ で 0.37--1.14\,dB である(表~\ref{tab:diff})。画面全体では、Coffee の $m=4$ において RIFE が 0.005\,dB 上回った。ガウシアンの線形補間であっても、$m=4$ で RIFE を下回るシーンにおける差は 0.07\,dB 以内であり(0.35\,dB 上回るシーンもある)、$m=8$ ではすべてのシーンで RIFE を上回る。$m=8$ では、3 次曲線は線形補間を平均 0.52\,dB 上回る。
+\item \emph{切り替えは動きの大きいシーンで有効である。} $m=8$ の動く画素において、切り替えにより Spinach で 0.57、Flame で 0.42、Choco で 1.80\,dB 向上した。Choco では、画素ごとの誤差の 99 パーセンタイル(PSNR 換算)も 12.87 から 14.06\,dB に改善した。一様な混合に対しては 6 シーン中 5 シーンで上回っており、混合する量だけでなく混合する位置も効果に寄与している。ただし Choco では、混合する量のみで効果のおよそ半分が得られる。
+\item \emph{切り替えは不要なシーンで悪影響を与えない。} 動きの遅い Sear では 0.11\,dB 向上した。Coffee では再構成そのものが性能を制約しており(参照でも 26.6\,dB)、代替映像の画質も低い(19.3\,dB)。このため切り替えはほとんど作用せず、結果の変化は 0.01\,dB 未満である。いずれのシーンでも平均を低下させていない。$m=4$ で効果があるのは Choco のみ(+0.57\,dB)であり、その他のシーンでは最大 0.05\,dB にとどまる。これは、133\,ms の間の補間が既に十分に正確であるためである。
+\item \emph{参照との差。} 6 シーンの $m=8$ の平均で、切り替えつきの受信側は動く画素において 27.27\,dB、全フレームを送信する場合は 28.40\,dB である。このとき受信するガウシアンのフレームは 1/8 で済む。静止した背景の影響が大きい画面全体では、$m=8$ の平均は RIFE 29.25、3 次補間 29.40、切り替えつき 29.58、参照 29.76\,dB であり、差は 0.18\,dB である。なお、参照は厳密な上限ではない。ストリーム自体の品質が低い Coffee の $m=4$ では、3 次補間が参照を 0.04\,dB 上回った。これは、キー間の補間がフレームごとの当てはめのばらつきを平滑化するためと考えられる。
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{$m=8$ の動く画素における対応のある差(dB、中間フレームでの平均 $\pm$ 95\% 信頼区間)。}
+\label{tab:diff}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\input{gen/tab_diff_ja.tex}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{表示する中間フレーム 1 枚あたりの受信側の処理時間。1 視点、RTX 3060 Ti、gsplat(ms、30 回の中央値)。RIFE の時間には、入力となる 2 枚のキーの描画を含まない。}
+\label{tab:time}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\input{gen/tab_time_ja.tex}
+\end{table}
+
+\textbf{計算量。} 受信側は曲線を評価し、色と危険度を 1 回のラスタライズで描画する(表~\ref{tab:time})。補間はキーの描画に 0.8--1.5\,ms を加え、切り替えは代替映像の bicubic 拡大を含めてさらに 0.6--1.3\,ms を加える。RIFE はこの解像度において単独でも 14--18\,ms を要する。表示解像度では、処理時間の大部分をラスタライズが占める。切り替えを出力段に統合した独自のラスタライザで計測すると、N3DV の 3 本のストリーム(0.27--0.41\,M 個)の表示 1 フレームに要する時間は、平均で 1920$\times$1080 では 6.4--8.7\,ms(Choco、0.57\,M 個では 10.9\,ms)、3840$\times$2160 では 12--14\,ms、7680$\times$4320 では 37--38\,ms である。これにはキーの転送とキーごとの準備処理が含まれ、そのためキー 1 区間につき 1 フレームの処理が遅くなる(1080p で 90 パーセンタイル 12--21\,ms)。一方、代替映像の復号は含まず、この計測では代替映像をフィルタなしで参照している。したがって、この GPU で平均 120\,Hz(8.3\,ms)を達成できるのは、1080p における小規模な N3DV の 2 本のみであり、安定した 120\,Hz を実現するには、キーごとの処理を区間内に分散させる必要がある。4K や 8K ではフレームレートは描画処理によって決まり、これは全フレームを送信する場合も同様である。
+
+\textbf{ビット量。} Choco($m=4$)において、ガウシアンのストリームを予測+量子化と 0 次のエントロピーの推定によって符号化した(どの方法でも共通のフレーム 0 と、時間変化しない属性は除く)。評価にはキーを含むフレーム 4--88 を用い、画面全体の PSNR で比較した。全フレームを送信する場合に対する BD-rate は、3 次補間で $-49.0\%$、切り替えつきで $-52.6\%$ である。切り替えつきの値には、視聴者 1 人分の代替映像(x265、CRF 24)のビットも含めている。両者の PSNR の範囲の重なりは約 0.5\,dB と狭い。代替映像は視聴者 1 人あたり 0.05--0.2\,Mbps であり、ガウシアンのストリームの 60--390\,Mbps と比べて小さい。
+
+\section{限界とまとめ}
+代替映像は、CAGS~\cite{yin2026cags} と同様に、サーバーが視聴者ごとに描画する必要がある。本実験では代替映像を、視聴者の現在の姿勢と時刻において、通信遅延なしで描画した。実際には往復の遅延の分だけ古い姿勢の画像となり、切り替えた画素で位置ずれが生じうる。3 次補間は、線形補間や RIFE よりも表示をキー 1 区間分($m=4$ で 133\,ms)余分に遅らせるため、放送型の配信には適するが、対話的な用途には適さない。危険度による誤差の順位付けの精度は、実写のストリームでは中程度にとどまる。以前に行ったカメラ 1 台での実験(コードの \texttt{extra/single\_camera})では、危険度から求め、局所的な画像のコントラストで重み付けした画素ごとの予測と、全フレームの描画に対する誤差との順位相関は、実写のストリームで 0.44--0.45 であり、合成した動きでの 0.70 より低かった。これは、追跡した軌跡の揺れが 3 階差分に雑音として現れるためである。この実験では同じ Choco の映像を、本研究の評価用カメラ v11 と v13 も含めて評価しており、$\tau=2$\,px、式 (3) の 4 乗、式 (2) の形はその実験で決定した。本研究ではこれらを調整していない。評価は $\frac14$ 解像度、独自に作成した追跡つきのストリーム、1 種類の GPU で行い、ビットレートは 1 シーンでのみ推定した。元の解像度での評価、標準的なガウシアンの符号化方式での評価、N3DV の 6 シーン目(flame\_salmon\_1)での評価は今後の課題である。
+
+以上の限界はあるものの、ストリームの 3 次元の動きを保持し、自らの推定がどこで不確かであるかを把握する受信側を用いれば、ガウシアンのストリームを表示レートの 1/4--1/8 で送信することができる。本研究の実験では、本手法は動く画素において全シーンで 2D の補間を上回り、$m=8$ において全フレームを送信する場合との差は画面全体で 0.18\,dB であった。
+
+\section*{生成AIの利用について}
+本研究では、研究の支援を目的として生成AI（Claude (Anthropic)）を使用した。使用した範囲は、(1) 原稿の一部の作成と推敲、(2) コードの一部の作成と確認、(3) 本文の一部の日英翻訳である。AIの出力（コードおよび参考文献を含む）はすべて著者が確認・修正しており、本論文の内容に対する責任はすべて著者が負う。
+
+\section*{付記}
+本研究は著者が個人で行ったものであり、大学からの資金提供は受けていない。
+
+\begin{thebibliography}{99}\footnotesize
+\bibitem{kerbl2023} B.~Kerbl, G.~Kopanas, T.~Leimk\"uhler, and G.~Drettakis, ``3D Gaussian splatting for real-time radiance field rendering,'' \emph{ACM Trans. Graph.}, vol.~42, no.~4, 2023, \doi{10.1145/3592433}.
+\bibitem{luiten2024} J.~Luiten, G.~Kopanas, B.~Leibe, and D.~Ramanan, ``Dynamic 3D Gaussians: Tracking by persistent dynamic view synthesis,'' in \emph{Proc. 3DV}, 2024, \doi{10.1109/3DV62453.2024.00044}.
+\bibitem{wu2024} G.~Wu, T.~Yi, J.~Fang, L.~Xie \emph{et al.}, ``4D Gaussian splatting for real-time dynamic scene rendering,'' in \emph{Proc. CVPR}, 2024, \doi{10.1109/CVPR52733.2024.01920}.
+\bibitem{li2024stg} Z.~Li, Z.~Chen, Z.~Li, and Y.~Xu, ``Spacetime Gaussian feature splatting for real-time dynamic view synthesis,'' in \emph{Proc. CVPR}, 2024, \doi{10.1109/CVPR52733.2024.00813}.
+\bibitem{sun2024} J.~Sun, H.~Jiao, G.~Li, Z.~Zhang \emph{et al.}, ``3DGStream: On-the-fly training of 3D Gaussians for efficient streaming of photo-realistic free-viewpoint videos,'' in \emph{Proc. CVPR}, 2024, \doi{10.1109/CVPR52733.2024.01954}.
+\bibitem{wang2024v3} P.~Wang, Z.~Zhang, L.~Wang, K.~Yao \emph{et al.}, ``V$^3$: Viewing volumetric videos on mobiles via streamable 2D dynamic Gaussians,'' \emph{ACM Trans. Graph.} (SIGGRAPH Asia), 2024, \doi{10.1145/3687935}.
+\bibitem{yin2026cags} D.~Yin, Y.~Jin, J.~Shi, I.~Ding \emph{et al.}, ``CAGS: Color-adaptive volumetric video streaming with dynamic 3D Gaussian splatting,'' in \emph{Proc. SIGGRAPH}, 2026, \doi{10.1145/3799902.3811058}.
+\bibitem{huang2022} Z.~Huang, T.~Zhang, W.~Heng, B.~Shi, and S.~Zhou, ``Real-time intermediate flow estimation for video frame interpolation,'' in \emph{Proc. ECCV}, 2022, \doi{10.1007/978-3-031-19781-9_36}.
+\bibitem{lee2024ex4dgs} J.~Lee, C.-Y.~Won, H.~Jung, I.~Bae \emph{et al.}, ``Fully explicit dynamic Gaussian splatting,'' in \emph{Proc. NeurIPS}, 2024, \doi{10.52202/079017-0174}.
+\bibitem{wang2026retime} X.~Wang, L.~Ma, Y.~Shen, Z.~Wang \emph{et al.}, ``RetimeGS: Continuous-time reconstruction of 4D Gaussian splatting,'' in \emph{Proc. CVPR}, 2026, \arxiv{2603.13783}.
+\bibitem{ke2026dlg} Z.~Ke, Y.~Liu, X.~Zhou, and T.~Qiu, ``DLGStream: Dynamic language-embedded Gaussian splatting for open-vocabulary enabled free-viewpoint video streaming,'' in \emph{Proc. ECCV}, 2026, \doi{10.1007/978-3-032-37016-7_12}.
+\bibitem{talha2026splatstream} M.~Talha, W.~Gordon, S.~Umair, Z.~Li \emph{et al.}, ``SplatStream: Fine granular scalable Gaussian splatting for adaptive 3D scene streaming,'' accepted to \emph{Asilomar Conf. Signals, Systems, and Computers}, 2026, \arxiv{2607.25971}.
+\bibitem{park2025splinegs} J.~Park, M.-Q.~V.~Bui, J.~L.~G.~Bello, J.~Moon \emph{et al.}, ``SplineGS: Robust motion-adaptive spline for real-time dynamic 3D Gaussians from monocular video,'' in \emph{Proc. CVPR}, 2025, \doi{10.1109/CVPR52734.2025.02502}.
+\bibitem{kwak2025modec} S.~Kwak, J.~Kim, J.~Y.~Jeong, W.-S.~Cheong \emph{et al.}, ``MoDec-GS: Global-to-local motion decomposition and temporal interval adjustment for compact dynamic 3D Gaussian splatting,'' in \emph{Proc. CVPR}, 2025, \doi{10.1109/CVPR52734.2025.01059}.
+\bibitem{zhao2024gaussianprediction} B.~Zhao, Y.~Li, Z.~Sun, L.~Zeng \emph{et al.}, ``GaussianPrediction: Dynamic 3D Gaussian prediction for motion extrapolation and free view synthesis,'' in \emph{Proc. SIGGRAPH}, 2024, \doi{10.1145/3641519.3657417}.
+\bibitem{zheng2026timeres} G.~Zheng, Z.~Liao, J.~Zhang, Y.~Gao \emph{et al.}, ``TimeResGS: Temporally resamplable 4D Gaussian splatting for volumetric video,'' 2026, \arxiv{2612.16838}.
+\bibitem{tran2026varsplat} A.~T.~Tran and J.~Ko\v{s}eck\'a, ``VarSplat: Uncertainty-aware 3D Gaussian splatting for robust RGB-D SLAM,'' in \emph{Proc. CVPR}, 2026, \arxiv{2603.09673}.
+\bibitem{li2022n3dv} T.~Li, M.~Slavcheva, M.~Zollhoefer, S.~Green \emph{et al.}, ``Neural 3D video synthesis from multi-view video,'' in \emph{Proc. CVPR}, 2022, \doi{10.1109/CVPR52688.2022.00544}.
+\bibitem{bonatto2022choco} D.~Bonatto, S.~Fachada, M.~Teratani, and G.~Lafruit, ``ULB ChocoFountainBxl,'' Zenodo, 2022, \doi{10.5281/zenodo.5960227}.
+\bibitem{schenkel2018} A.~Schenkel, D.~Bonatto, S.~Fachada, H.-L.~Guillaume, and G.~Lafruit, ``Natural scenes datasets for exploration in 6DOF navigation,'' in \emph{Proc. IC3D}, 2018, pp.~1--8, \doi{10.1109/IC3D.2018.8657865}.
+\bibitem{ye2024gsplat} V.~Ye, R.~Li, J.~Kerr, M.~Turkulainen \emph{et al.}, ``gsplat: An open-source library for Gaussian splatting,'' \emph{J. Mach. Learn. Res.}, vol.~26, no.~34, pp.~1--17, 2025, \arxiv{2409.06765}.
+\end{thebibliography}
+\end{document}

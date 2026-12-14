@@ -1,0 +1,25 @@
+{
+ "scene": "n3dv/flame_steak@4",
+ "stream": "stream_n3dv_flame_steak_s4_dens",
+ "gaussians": 273243,
+ "W": 7680,
+ "H": 4320,
+ "m": 4,
+ "gpu": "NVIDIA GeForce RTX 3060 Ti",
+ "fused_gate": {
+  "mean": 36.97199249290861,
+  "median": 34.96089996770024,
+  "p90": 43.2198999915272
+ },
+ "fused_no_gate": {
+  "mean": 35.04064749577083,
+  "median": 33.23799977079034,
+  "p90": 41.27630009315908
+ },
+ "gsplat_gate": {
+  "mean": 57.852040021680295,
+  "median": 55.858700070530176,
+  "p90": 63.85760009288788
+ },
+ "check_median_abs_diff": 0.0
+}

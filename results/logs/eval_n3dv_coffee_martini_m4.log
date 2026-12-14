@@ -1,0 +1,25 @@
+n3dv/coffee_martini@4 stream_n3dv_coffee_martini_s4_dens: 409028 of 429689 Gaussians kept
+m=4 (7.5 fps keys -> 30 fps), 216 in-between frames x 1 held-out cameras (n3dv/coffee_martini@4); moving pixels 2.8% (last frame)
+  method     PSNR vs real (all / moving)   PSNR vs full-rate stream
+  hold        26.20 /  24.74                39.71
+  lin         26.30 /  26.65                43.19
+  cub         26.29 /  26.67                42.94
+  gate        26.29 /  26.67                42.95
+  blend       26.29 /  26.67                42.94
+  fallback    22.75 /  19.33                23.95
+  rife        26.30 /  26.30                42.70
+  full        26.27 /  26.63                    -
+  rife_cam    41.43 /  33.73                    -
+  99th percentile of per-pixel squared error (as PSNR): cub 14.14, gate 14.14, blend 14.14, fallback 10.83 ; gate weight on Gaussians, last frame 1.00
+  cub - rife (all): -0.005 dB, 95% CI +-0.002, 31% of frames better
+  cub - rife (moving): +0.368 dB, 95% CI +-0.054, 81% of frames better
+  cub - lin (all): -0.004 dB, 95% CI +-0.001, 19% of frames better
+  cub - lin (moving): +0.016 dB, 95% CI +-0.015, 51% of frames better
+  cub - hold (all): +0.092 dB, 95% CI +-0.015, 94% of frames better
+  cub - hold (moving): +1.925 dB, 95% CI +-0.223, 94% of frames better
+  gate - cub (all): +0.001 dB, 95% CI +-0.000, 76% of frames better
+  gate - cub (moving): +0.003 dB, 95% CI +-0.001, 81% of frames better
+  gate - blend (all): -0.002 dB, 95% CI +-0.000, 5% of frames better
+  gate - blend (moving): +0.001 dB, 95% CI +-0.001, 33% of frames better
+  gate - fallback (all): +3.545 dB, 95% CI +-0.006, 100% of frames better
+  gate - fallback (moving): +7.342 dB, 95% CI +-0.116, 100% of frames better

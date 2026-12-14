@@ -1,0 +1,14 @@
+data/
+runs/
+weights/
+*.pt
+*.npy
+__pycache__/
+*.pyc
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.toc
+
+# images of ChocoFountainBxl (people appear in it) are never committed
+paper/fig/choco_m8_*.png

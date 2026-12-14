@@ -1,0 +1,6 @@
+# Python 3.10, CUDA 12.1. Install torch from the PyTorch index for your CUDA version first.
+torch==2.4.1
+gsplat==1.5.2
+numpy==2.2.6
+pillow
+# Also needed: ffmpeg on PATH (or $FFMPEG) with libx265; for mvrast.py / bench_display.py a CUDA toolkit (nvcc) and a C++ compiler.

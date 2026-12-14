@@ -1,0 +1,25 @@
+{
+ "scene": "n3dv/cook_spinach@4",
+ "stream": "stream_n3dv_cook_spinach_s4_dens",
+ "gaussians": 295971,
+ "W": 1920,
+ "H": 1080,
+ "m": 4,
+ "gpu": "NVIDIA GeForce RTX 3060 Ti",
+ "fused_gate": {
+  "mean": 6.532730004983023,
+  "median": 4.536699969321489,
+  "p90": 13.0131000187248
+ },
+ "fused_no_gate": {
+  "mean": 6.051664979895577,
+  "median": 4.027599934488535,
+  "p90": 12.226599967107177
+ },
+ "gsplat_gate": {
+  "mean": 8.394167496589944,
+  "median": 6.3686000648885965,
+  "p90": 14.512100024148822
+ },
+ "check_median_abs_diff": 0.0
+}

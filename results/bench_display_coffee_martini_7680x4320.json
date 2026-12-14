@@ -1,0 +1,25 @@
+{
+ "scene": "n3dv/coffee_martini@4",
+ "stream": "stream_n3dv_coffee_martini_s4_dens",
+ "gaussians": 409028,
+ "W": 7680,
+ "H": 4320,
+ "m": 4,
+ "gpu": "NVIDIA GeForce RTX 3060 Ti",
+ "fused_gate": {
+  "mean": 36.585652496432886,
+  "median": 33.58649997971952,
+  "p90": 45.60830001719296
+ },
+ "fused_no_gate": {
+  "mean": 34.77828750037588,
+  "median": 32.00410003773868,
+  "p90": 43.62839995883405
+ },
+ "gsplat_gate": {
+  "mean": 58.139020000817254,
+  "median": 55.16770016402006,
+  "p90": 66.88719987869263
+ },
+ "check_median_abs_diff": 0.0
+}

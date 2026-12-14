@@ -1,0 +1,25 @@
+n3dv/cook_spinach@4 stream_n3dv_cook_spinach_s4_dens: 295971 of 299629 Gaussians kept
+m=4 (7.5 fps keys -> 30 fps), 216 in-between frames x 1 held-out cameras (n3dv/cook_spinach@4); moving pixels 6.5% (last frame)
+  method     PSNR vs real (all / moving)   PSNR vs full-rate stream
+  hold        31.41 /  25.19                38.65
+  lin         32.00 /  26.96                44.74
+  cub         32.06 /  27.29                46.09
+  gate        32.08 /  27.34                46.33
+  blend       32.07 /  27.30                46.10
+  fallback    25.90 /  23.42                26.66
+  rife        32.02 /  27.01                44.12
+  full        32.15 /  27.82                    -
+  rife_cam    39.39 /  29.84                    -
+  99th percentile of per-pixel squared error (as PSNR): cub 22.68, gate 22.71, blend 22.69, fallback 14.01 ; gate weight on Gaussians, last frame 1.00
+  cub - rife (all): +0.039 dB, 95% CI +-0.014, 64% of frames better
+  cub - rife (moving): +0.282 dB, 95% CI +-0.055, 74% of frames better
+  cub - lin (all): +0.065 dB, 95% CI +-0.013, 79% of frames better
+  cub - lin (moving): +0.331 dB, 95% CI +-0.052, 81% of frames better
+  cub - hold (all): +0.656 dB, 95% CI +-0.083, 93% of frames better
+  cub - hold (moving): +2.105 dB, 95% CI +-0.232, 93% of frames better
+  gate - cub (all): +0.014 dB, 95% CI +-0.003, 81% of frames better
+  gate - cub (moving): +0.051 dB, 95% CI +-0.012, 81% of frames better
+  gate - blend (all): +0.011 dB, 95% CI +-0.003, 69% of frames better
+  gate - blend (moving): +0.049 dB, 95% CI +-0.011, 80% of frames better
+  gate - fallback (all): +6.174 dB, 95% CI +-0.038, 100% of frames better
+  gate - fallback (moving): +3.922 dB, 95% CI +-0.160, 100% of frames better

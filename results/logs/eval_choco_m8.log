@@ -1,0 +1,25 @@
+choco stream_mv_dens: 565029 of 565029 Gaussians kept
+m=8 (3.8 fps keys -> 30 fps), 63 in-between frames x 2 held-out cameras (choco); moving pixels 20.0% (last frame)
+  method     PSNR vs real (all / moving)   PSNR vs full-rate stream
+  hold        21.57 /  17.95                23.96
+  lin         24.74 /  22.47                29.40
+  cub         25.12 /  23.24                30.53
+  gate        25.88 /  25.04                33.69
+  blend       25.43 /  24.18                31.12
+  fallback    23.25 /  23.83                25.57
+  rife        24.60 /  22.10                28.84
+  full        26.24 /  25.63                    -
+  rife_cam    27.69 /  22.42                    -
+  99th percentile of per-pixel squared error (as PSNR): cub 12.87, gate 14.06, blend 13.73, fallback 12.80 ; gate weight on Gaussians, last frame 0.55
+  cub - rife (all): +0.514 dB, 95% CI +-0.152, 87% of frames better
+  cub - rife (moving): +1.137 dB, 95% CI +-0.189, 98% of frames better
+  cub - lin (all): +0.373 dB, 95% CI +-0.104, 92% of frames better
+  cub - lin (moving): +0.768 dB, 95% CI +-0.145, 94% of frames better
+  cub - hold (all): +3.544 dB, 95% CI +-0.548, 100% of frames better
+  cub - hold (moving): +5.288 dB, 95% CI +-0.649, 100% of frames better
+  gate - cub (all): +0.760 dB, 95% CI +-0.238, 87% of frames better
+  gate - cub (moving): +1.803 dB, 95% CI +-0.331, 97% of frames better
+  gate - blend (all): +0.448 dB, 95% CI +-0.108, 89% of frames better
+  gate - blend (moving): +0.858 dB, 95% CI +-0.190, 86% of frames better
+  gate - fallback (all): +2.631 dB, 95% CI +-0.125, 100% of frames better
+  gate - fallback (moving): +1.204 dB, 95% CI +-0.105, 100% of frames better

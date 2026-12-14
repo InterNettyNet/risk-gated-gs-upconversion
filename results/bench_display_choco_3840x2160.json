@@ -1,0 +1,25 @@
+{
+ "scene": "choco",
+ "stream": "stream_mv_dens",
+ "gaussians": 565029,
+ "W": 3840,
+ "H": 2160,
+ "m": 4,
+ "gpu": "NVIDIA GeForce RTX 3060 Ti",
+ "fused_gate": {
+  "mean": 17.590037471381947,
+  "median": 13.371099950745702,
+  "p90": 30.762000009417534
+ },
+ "fused_no_gate": {
+  "mean": 16.64328752667643,
+  "median": 12.860399903729558,
+  "p90": 27.90060010738671
+ },
+ "gsplat_gate": {
+  "mean": 24.6461600123439,
+  "median": 20.79760003834963,
+  "p90": 37.144900066778064
+ },
+ "check_median_abs_diff": 0.0
+}
