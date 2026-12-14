@@ -83,7 +83,8 @@ Python 3.10、CUDA 12.1、`pip install -r requirements.txt`(先に PyTorch の�
 
 ## ライセンス
 
-- このリポジトリのコード:MIT License(`LICENSE` を参照)。このライセンスはコードだけを対象とし、下記のデータから作った図は対象外です。
+- このリポジトリのコード:MIT License(`LICENSE` を参照)。このライセンスはコードだけを対象とし、論文は対象外です。
+- 論文(`paper/` の LaTeX ソース、図、PDF):[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。
 - `gsfru/rife_ifnet.py`:Practical-RIFE、MIT License、Copyright (c) 2021 hzwer。`THIRD_PARTY_NOTICES.md` を参照してください。
 - gsplat(Apache-2.0)は依存先として呼び出しており、コピーはしていません。
 - `paper/fig/` の図は Neural 3D Video(CC BY-NC 4.0)から描画したもので、非営利の利用に限ります。

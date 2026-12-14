@@ -94,7 +94,8 @@ Data (not included; put under `data/` or set `DATA`):
 
 ## Licences
 
-- Code in this repository: MIT License (see `LICENSE`). The licence covers the code only, not the data-derived figures below.
+- Code in this repository: MIT License (see `LICENSE`). The licence covers the code only, not the paper.
+- The paper (`paper/`: LaTeX sources, figures and PDFs): [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 - `gsfru/rife_ifnet.py`: Practical-RIFE, MIT License, Copyright (c) 2021 hzwer — see `THIRD_PARTY_NOTICES.md`.
 - gsplat (Apache-2.0) is a dependency and is called, not copied.
 - Figures in `paper/fig/` are rendered from Neural 3D Video (CC BY-NC 4.0): non-commercial use only.
